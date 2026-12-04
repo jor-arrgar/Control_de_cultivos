@@ -55,6 +55,9 @@ class User(Form):
     def __init__(self, table_entry:dict|None = None, added_stkey = ""):
         super().__init__(table_entry, added_stkey)
 
+        self.email = st.session_state.get('user_info', {}).get('email', self.email)
+        self.name = st.session_state.get('user_info', {}).get('name', self.name)
+
 
     def _set_up_callbacks(self):
 
@@ -72,14 +75,17 @@ class User(Form):
         # email
         self.new_email = c1.text_input(
             label = self.user_email,
-            value= self.email if self.loaded else self.columns.get('email', {}).get('DefaultValue', None),
+            value= self.email if (self.loaded or st.user.is_logged_in) else self.columns.get('email', {}).get('DefaultValue', None),
             type= 'email', 
             max_chars= int(self.columns.get('email', {}).get('DataTypeSize', 0)),
 
             on_change=self.callbacks.get('email'),
-            disabled=False,
+            disabled=True,
 
-            key=self.st_key + '_email'
+            key=self.st_key + '_email',
+
+            help="El email es detectado automáticamente al iniciar sesión a través de su proveedor de identidad (Google, Microsoft, etc.) \
+                y no puede ser modificado. Si desea cambiarlo, contacte con el administrador del sistema."
         )
         self.new_code = self.new_email
 
@@ -87,14 +93,16 @@ class User(Form):
         # name
         self.new_name = c2.text_input(
             label= self.user_name,
-            value = self.name if self.loaded else self.columns.get('name', {}).get('DefaultValue', None),
+            value = self.name if (self.loaded or st.user.is_logged_in) else self.columns.get('name', {}).get('DefaultValue', None),
             type='default',
             max_chars= int(self.columns.get('name', {}).get('DataTypeSize', 0)),
 
             on_change=self.callbacks.get('name'),
             disabled=False,
             
-            key=self.st_key + '_name'
+            key=self.st_key + '_name',
+
+            help="El nombre de usuario es detectado automáticamente al iniciar sesión a través de su proveedor de identidad (Google, Microsoft, etc.)"
         )
 
 

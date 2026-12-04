@@ -11,16 +11,21 @@ from lib.support.accesibility import accesibility
 from lib.support.prev_data_management import  (read_previous_data, 
                                                manage_previous_data, 
                                                download_file_with_data)
+from lib.support.functions import check_fastapi_status
+from lib.support.classes import UserManager
 
 from lib.pages.p0_inicio.welcome_texts import (welcome_message, 
                                                help_messages)
 
-from lib.support.functions import check_fastapi_status
+
 
 
 # MARK: Page initialization
 navigation_menu()
 accesibility(show_strings=False)
+st.session_state.last_page = "pages/0_inicio.py"
+UserManager()
+
 
 working_fastapi = check_fastapi_status()
 if not working_fastapi:

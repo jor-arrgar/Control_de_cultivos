@@ -1,6 +1,8 @@
 /* t-SQL */
 
 
+
+
 -- MARK: Drop tables
 DROP TABLE IF EXISTS dbo.[01_users_history];
 DROP TABLE IF EXISTS dbo.[01_users];

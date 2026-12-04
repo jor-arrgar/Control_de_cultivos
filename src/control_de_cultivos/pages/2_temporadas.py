@@ -9,17 +9,21 @@ st.set_page_config(
 
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility
-
-from lib.pages.p0_inicio.welcome_texts import welcome_message, help_messages
-from lib.pages.p2_temporadas.new_season import set_field_divisions, set_crops, field_exchange, checker, check_for_bypasses, add_new_season, display_fields_pop_up
 from lib.support.functions import merge_by_field
 from lib.support.prev_data_management import  manage_previous_data, download_file_with_data
 from lib.support.functions import check_fastapi_status
+from lib.support.classes import UserManager
+
+from lib.pages.p0_inicio.welcome_texts import welcome_message, help_messages
+from lib.pages.p2_temporadas.new_season import set_field_divisions, set_crops, field_exchange, checker, check_for_bypasses, add_new_season, display_fields_pop_up
+
 
 
 # MARK: Page initialization
 navigation_menu()
 accesibility(show_strings=False)
+st.session_state.last_page = "pages/2_temporadas.py"
+UserManager()
 
 
 working_fastapi = check_fastapi_status()

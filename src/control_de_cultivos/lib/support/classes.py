@@ -6,6 +6,7 @@ from typing import Literal
 
 import streamlit as st
 from azure.identity import DefaultAzureCredential
+from azure.keyvault.secrets import SecretClient
 
 ################################################################################################################
 # MEMORY MANAGEMENT
@@ -32,6 +33,94 @@ class SingletonMeta(type):
         return cls._instances[cls]
 
 
+################################################################################################################
+
+################################################################################################################
+# AUTHENTICATION & SECRETS
+
+# Streamlit secrets manager
+def StreamlitSecretsManager(secret_name:str) -> str:
+    """
+    Get secret from Streamlit secrets manager.
+    """
+    try:
+        return st.secrets[secret_name]
+    except KeyError:
+        raise KeyError(f"Secret '{secret_name}' not found in Streamlit secrets manager.")
+
+
+# Azure Key Vault secrets Manager
+class AzureKVSecretsManager(metaclass=SingletonMeta):
+    
+    def __init__(self):
+
+        self.vault_url = os.getenv("AZURE_KEY_VAULT_URL")
+        self.credential = DefaultAzureCredential()
+
+        self.secret_client = SecretClient(vault_url=self.vault_url, credential=self.credential)
+
+
+    def get_secret(self, secret_name:str) -> str:
+
+        secret_name_parsed = secret_name.lower().replace("_", "-")
+
+        secret = self.secret_client.get_secret(secret_name_parsed)
+        return secret.value
+
+# MARK: SecretsManager
+class SecretsManager(metaclass=SingletonMeta):
+
+    def __init__(self):
+
+        self.mode = os.getenv("SECRETS_MODE", "env")
+        if self.mode not in ['env', 'streamlit', 'AzKV']:
+            raise ValueError(f"Invalid SECRETS_MODE: {self.mode}. Must be one of ['env', 'streamlit', 'AzKV'].")
+
+
+    def get_secret(self, secret_name:str) -> str:
+
+        secret_name_parsed = secret_name.lower().replace(" ", "_")
+
+        if self.mode == "streamlit":
+            return StreamlitSecretsManager(secret_name_parsed)
+
+        elif self.mode == "env":
+            return os.getenv(secret_name_parsed)
+
+        elif self.mode == "AzKV":
+            return AzureKVSecretsManager().get_secret(secret_name_parsed)
+
+        else:
+            raise ValueError(f"Invalid SECRETS_MODE: {self.mode}. Must be one of ['env', 'streamlit', 'AzKV'].")
+
+        
+# MARK: UserManager
+class UserManager():
+
+    def __init__(self):
+
+        self.oidc_authentication()
+
+    def oidc_authentication(self):
+
+        if not st.user.is_logged_in:
+            st.login()  # Takes values from secrets.toml
+            st.stop()
+
+        elif 'user_info' not in st.session_state:
+            self.set_up_user_info()
+
+        else:
+            pass
+
+
+    def set_up_user_info(self):
+
+        st.session_state.user_info = {
+            'email': st.user.to_dict().get('email'),
+            'name': st.user.to_dict().get('name'),
+            'oid': st.user.to_dict().get('oid')
+        }
 
 ################################################################################################################
 
@@ -236,4 +325,41 @@ class Form():
 
         return options
 
-    
+
+    def check_form_entry_values(self) -> tuple[bool, dict]:
+
+        
+        # Get raw values from form
+        raw_values = {c:getattr(self, f"new_{c}", None) for c in self.columns.keys()}
+
+        # Check for empty values in required columns
+        empty_required_columns = [c for c in self.columns.keys() if (raw_values.get(c) in [None, ""] and self.columns.get(c, {}).get('IsRequired', False))]
+        if len(empty_required_columns) > 0:
+            user_friendly_names = [getattr(self, f"user_{c}", c) for c in empty_required_columns]
+            return False, {"message": f"Los siguientes campos son obligatorios y no pueden estar vacíos: {', '.join(user_friendly_names)}"}
+
+        # Convert values to correct data types
+
+        st.write(self.columns)
+        converted_values = {}
+        for c in self.columns.keys():
+            value = raw_values.get(c)
+            data_type = self.columns.get(c, {}).get('DataType')
+
+            if value in [None, ""]:
+                converted_values[c] = None
+                continue
+
+            try:
+                if data_type == 'int':
+                    converted_values[c] = int(value)
+                elif data_type == 'float':
+                    converted_values[c] = float(value)
+                elif data_type == 'str':
+                    converted_values[c] = str(value)
+                else:
+                    converted_values[c] = value  # Keep as is for unknown types
+            except Exception as e:
+                return False, {"message": f"Error al convertir el valor del campo '{c}' a su tipo de dato esperado '{data_type}': {e}"}
+
+

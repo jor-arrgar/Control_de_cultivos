@@ -8,15 +8,19 @@ st.set_page_config(
 
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility
+from lib.support.prev_data_management import  manage_previous_data, download_file_with_data
+from lib.support.functions import check_fastapi_status
+from lib.support.classes import UserManager
 
 from lib.pages.p0_inicio.welcome_texts import welcome_message, help_messages
 from lib.pages.p3_explotacion.displaing_explotitaion import fields_distributions, crops_distribution
-from lib.support.prev_data_management import  manage_previous_data, download_file_with_data
-from lib.support.functions import check_fastapi_status
+
 
 # MARK: Page initialization
 navigation_menu()
 accesibility(show_strings=False)
+st.session_state.last_page = "pages/3_explotacion.py"
+UserManager()
 
 working_fastapi = check_fastapi_status()
 if not working_fastapi:
