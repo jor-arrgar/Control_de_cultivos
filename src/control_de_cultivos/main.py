@@ -6,12 +6,21 @@ st.set_page_config(
     )
 
 
+from lib.support.classes import UserManager
+
+# Authentication variables
+
 
 def main():
 
     # @NOTE: Implement user auth system here
+    UserManager()
 
-    st.switch_page("pages/0_inicio.py")
+    if 'last_page' not in st.session_state:
+        st.switch_page("pages/0_inicio.py")
+
+    else:
+        st.switch_page(st.session_state.last_page)
 
 
 

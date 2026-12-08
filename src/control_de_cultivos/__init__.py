@@ -3,6 +3,17 @@ import sys
 import subprocess
 from pathlib import Path
 import traceback
+import socket
+import time
+import urllib.request
+import urllib.error
+
+
+def port_is_open(port: int) -> bool:
+    """Return whether a TCP listener is available on localhost."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(1)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
 def launch_streamlit_gui(port: int = 8000):
@@ -18,6 +29,10 @@ def launch_streamlit_gui(port: int = 8000):
         "--server.enableXsrfProtection", "false"
     ]
     
+    if port_is_open(port):
+        print(f"   ✓ Streamlit already running on http://localhost:{port}")
+        return None
+
     print(f"▶ Starting Streamlit GUI on http://localhost:{port}")
     
     streamlit_process = subprocess.Popen(
@@ -34,7 +49,15 @@ def launch_streamlit_gui(port: int = 8000):
 def launch_fastapi_backend(port: int = 8001):
     """Launch FastAPI backend with better error handling."""
     print(f"\n▶ Starting FastAPI Backend on http://localhost:{port}")
-    
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as response:
+            if response.status == 200:
+                print(f"   ✓ FastAPI already running on http://localhost:{port}")
+                return None
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        pass
+
     # Check if uvicorn is available first
     try:
         from importlib.util import find_spec
@@ -66,6 +89,7 @@ def launch_fastapi_backend(port: int = 8001):
             str(port),
             "--log-level",
             "info",
+            "--reload"
         ]
         
         print(f"   Command: {' '.join(uvicorn_command)}")
@@ -86,7 +110,7 @@ def launch_fastapi_backend(port: int = 8001):
         
         # Give process time to start properly (increase timeout)
         import time
-        time.sleep(5)  # Longer startup time
+        time.sleep(2)  # Longer startup time
         
         # Check if process is still running
         if fastapi_process.poll() is None:  # Still running
@@ -94,7 +118,6 @@ def launch_fastapi_backend(port: int = 8001):
             
             # Try to connect briefly to verify
             try:
-                import urllib.request
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2)
                 print("   ✓ Verified: Server responds to health check")
             except Exception as e:
@@ -107,10 +130,10 @@ def launch_fastapi_backend(port: int = 8001):
             stdout, stderr = fastapi_process.communicate()
             print(f"   ❌ PROCESS DIED with exit code {fastapi_process.returncode}")
             
-            if stdout and len(stdout.strip()) > 100:
-                print(f"   Output:\n{stdout[-500:]}")  # Last 500 chars
+            if stdout:
+                print(f"   Output:\n{stdout[-1000:]}")  # Last 1000 chars
             
-            if stderr and len(stderr.strip()) > 100:
+            if stderr:
                 print(f"   Errors:\n{stderr[-1000:]}")  # Last 1000 chars (more for errors)
             
             return None
