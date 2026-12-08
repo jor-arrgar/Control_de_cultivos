@@ -72,6 +72,51 @@ def get_explotation_data(req: func.HttpRequest) -> func.HttpResponse:
         status_code=200
     )
 
+
+# MARK: Save exploitation
+@app.route(route="save_explotation_data", methods=["POST"])
+def save_explotation_data(req: func.HttpRequest) -> func.HttpResponse:
+    body = get_request_body(req)
+    if isinstance(body, func.HttpResponse):
+        return body
+
+    user = body.get("user")
+    user_key = body.get("userKey")
+    explotation_name = body.get("explotation")
+    explotation_data = body.get("file_data")
+
+    if not isinstance(user, str) or not user.strip():
+        return func.HttpResponse("Missing or invalid 'user'.", status_code=400)
+    if not isinstance(user_key, str) or not user_key:
+        return func.HttpResponse("Missing or invalid 'userKey'.", status_code=400)
+    if (
+        not isinstance(explotation_name, str)
+        or not explotation_name.endswith(".json")
+        or "/" in explotation_name
+        or "\\" in explotation_name
+        or explotation_name in {".json", "..json"}
+    ):
+        return func.HttpResponse("Missing or invalid 'explotation'.", status_code=400)
+    if not isinstance(explotation_data, dict):
+        return func.HttpResponse("Invalid 'file_data'. Expected a JSON object.", status_code=400)
+
+    try:
+        save_explotation(user, explotation_name, explotation_data)
+    except Exception:
+        logging.exception("Failed to save exploitation '%s'.", explotation_name)
+        return func.HttpResponse(
+            "Failed to save exploitation data.",
+            status_code=500,
+            mimetype="text/plain",
+        )
+
+    return func.HttpResponse(
+        json.dumps({"saved": True, "explotation": explotation_name}, ensure_ascii=False),
+        status_code=200,
+        mimetype="application/json",
+    )
+
+
  
 # MARK: Get explotations
 @app.route(route="get_explotations_list")

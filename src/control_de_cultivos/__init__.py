@@ -2,11 +2,80 @@ import os
 import sys
 import subprocess
 from pathlib import Path
+import logging
+from logging.handlers import RotatingFileHandler
+import threading
 import traceback
 import socket
 import time
 import urllib.request
 import urllib.error
+
+
+def _configure_logging() -> Path:
+    """Configure rotating local logs for the launcher and child services."""
+    root = Path(__file__).resolve().parents[2]
+    log_dir = root / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    formatter = logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+    launcher_log = (log_dir / "launcher.log").resolve()
+    if not any(
+        isinstance(handler, RotatingFileHandler)
+        and Path(handler.baseFilename) == launcher_log
+        for handler in root_logger.handlers
+    ):
+        handler = RotatingFileHandler(
+            launcher_log,
+            maxBytes=5 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        handler.setFormatter(formatter)
+        root_logger.addHandler(handler)
+
+    for service in ("streamlit", "fastapi"):
+        service_logger = logging.getLogger(f"control_de_cultivos.{service}")
+        service_logger.setLevel(logging.INFO)
+        service_logger.propagate = False
+        service_log = (log_dir / f"{service}.log").resolve()
+        if not any(
+            isinstance(handler, RotatingFileHandler)
+            and Path(handler.baseFilename) == service_log
+            for handler in service_logger.handlers
+        ):
+            handler = RotatingFileHandler(
+                service_log,
+                maxBytes=10 * 1024 * 1024,
+                backupCount=5,
+                encoding="utf-8",
+            )
+            handler.setFormatter(formatter)
+            service_logger.addHandler(handler)
+
+    return log_dir
+
+
+def _capture_process_output(process: subprocess.Popen, service: str) -> None:
+    """Drain a child process pipe into its rotating service log."""
+    if process.stdout is None:
+        return
+
+    logger = logging.getLogger(f"control_de_cultivos.{service}")
+
+    def consume_output():
+        for line in process.stdout:
+            logger.info(line.rstrip())
+
+    threading.Thread(
+        target=consume_output,
+        name=f"{service}-log-reader",
+        daemon=True,
+    ).start()
 
 
 def port_is_open(port: int) -> bool:
@@ -18,6 +87,7 @@ def port_is_open(port: int) -> bool:
 
 def launch_streamlit_gui(port: int = 8000):
     """Launch Streamlit GUI in a separate process."""
+    _configure_logging()
     root = Path(__file__).resolve().parents[2]
     app_file = root / "src" / "control_de_cultivos" / "main.py"
     
@@ -40,14 +110,19 @@ def launch_streamlit_gui(port: int = 8000):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        bufsize=1
+        bufsize=1,
+        encoding="utf-8",
+        errors="replace",
     )
-    
+    _capture_process_output(streamlit_process, "streamlit")
+
     print(f"   Process PID: {streamlit_process.pid}")
+    logging.info("Started Streamlit process (pid=%s, port=%s)", streamlit_process.pid, port)
     return streamlit_process
 
 def launch_fastapi_backend(port: int = 8001):
     """Launch FastAPI backend with better error handling."""
+    _configure_logging()
     print(f"\n▶ Starting FastAPI Backend on http://localhost:{port}")
 
     try:
@@ -87,29 +162,35 @@ def launch_fastapi_backend(port: int = 8001):
             "127.0.0.1",
             "--port",
             str(port),
+            "--reload",
+            "--reload-dir",
+            str(src_root / "control_de_cultivos"),
             "--log-level",
             "info",
-            "--reload"
+            "--no-access-log"
         ]
         
         print(f"   Command: {' '.join(uvicorn_command)}")
-        print(f"   ⚠ Note: --reload removed for subprocess stability")
+        print("   Request query parameters are omitted from access logs.")
         
         # Start FastAPI with better logging
         fastapi_process = subprocess.Popen(
             uvicorn_command,
             cwd=str(root),
             env=env,
-            stdout=subprocess.PIPE,  # Captures logs
-            stderr=subprocess.PIPE,  # Captures errors separately
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
-            bufsize=1
+            bufsize=1,
+            encoding="utf-8",
+            errors="replace",
         )
+        _capture_process_output(fastapi_process, "fastapi")
         
         print(f"   Process PID: {fastapi_process.pid}")
+        logging.info("Started FastAPI process (pid=%s, port=%s)", fastapi_process.pid, port)
         
         # Give process time to start properly (increase timeout)
-        import time
         time.sleep(2)  # Longer startup time
         
         # Check if process is still running
@@ -126,16 +207,11 @@ def launch_fastapi_backend(port: int = 8001):
             return fastapi_process
         
         else:
-            # Process died! Read stderr for error message
-            stdout, stderr = fastapi_process.communicate()
             print(f"   ❌ PROCESS DIED with exit code {fastapi_process.returncode}")
-            
-            if stdout:
-                print(f"   Output:\n{stdout[-1000:]}")  # Last 1000 chars
-            
-            if stderr:
-                print(f"   Errors:\n{stderr[-1000:]}")  # Last 1000 chars (more for errors)
-            
+            logging.error(
+                "FastAPI process exited during startup (exit_code=%s); see logs/fastapi.log",
+                fastapi_process.returncode,
+            )
             return None
     
     except ImportError as e:
@@ -148,6 +224,8 @@ def launch_fastapi_backend(port: int = 8001):
 
 def main():
     """Main entry point for the application."""
+    log_dir = _configure_logging()
+    logging.info("Starting services; logs are stored in %s", log_dir)
     streamlit_port = int(os.getenv("STREAMLIT_PORT", 8000))
     fastapi_port = int(os.getenv("FASTAPI_PORT", 8001))
     
@@ -198,6 +276,7 @@ def main():
                 process.kill()
     
     print("All services stopped.")
+    logging.info("All services stopped")
 
 if __name__ == "__main__":
     main()

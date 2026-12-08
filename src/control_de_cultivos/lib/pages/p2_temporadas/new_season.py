@@ -4,7 +4,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 
-from lib.PAC.checkers import PAC_2023_2027
+from lib.PAC.checkers import NOT_IN_PAC_CROP, PAC_2023_2027
 
 
 from st_aggrid import AgGrid, GridUpdateMode, JsCode
@@ -14,7 +14,7 @@ from st_aggrid import JsCode
 
 
 crop_list = ['Ajo', 'Barbecho', 'Barbecho semillado', 'Cebada', 'Centeno', 'Colza', 'Garbanzo', 'Girasol',
-             'Guisante', 'Lenteja' , 'Maiz', 'Patata', 'Remolacha', 'Trigo', 'Triticale', None]
+             'Guisante', 'Lenteja' , 'Maiz', 'Patata', 'Remolacha', 'Trigo', 'Triticale', NOT_IN_PAC_CROP, None]
 
 up_crops = ['Colza' , 'Garbanzo' , 'Girasol' , 'Guisante' , 'Lenteja']
 leguminous_crops = ['Garbanzo' , 'Guisante' , 'Lenteja']
@@ -42,7 +42,7 @@ def display_fields_pop_up(file_data):
     #modal = Modal(key="Datos catastrales",title="Datos catastrales", padding=10, max_width=600)
     #with modal.container():
 
-    @st.dialogue(title="Datos catastrales", max_width=600)
+    @st.dialog(title="Datos catastrales", width="medium")
     def display_fields():
         st.write(" | ".join(['Nombre de parcela', 'Municipio', 'Poligono', 'Parcela']))
         for field, data in file_data.items():
@@ -52,64 +52,64 @@ def display_fields_pop_up(file_data):
         
     
 
-def set_field_divisions(file_data, show):
-    
-    show_keys = {'Cultivo': lambda x: x.keys(),
-                 'Superficie': lambda x: x.values()}
-    
+def set_field_divisions(file_data, show, col):
+
     # SETTING DATAFRAME WITH PAST VALUES
-    
+
+    available_years = {
+        int(year)
+        for info in file_data.values()
+        for year in check_for_past_seasons(info)
+    }
+    last_years = [str(year) for year in sorted(available_years)[-3:]]
+    last_years = [
+        *[f'Año sin establecer {year + 1}' for year in range(3 - len(last_years))],
+        *last_years,
+    ]
+
     new_file_data_lists = []
     for field, info in file_data.items():
-        
         last_seasons = check_for_past_seasons(info)
-        
-        if last_seasons != {}:
-            
-            
-            last_years = list(last_seasons.keys())
-            n_seasons = len(last_years)
 
-            for year in range(3):
-                try:
-                    last_years[year]
-                except IndexError:
-                    last_years = [f'Año sin establecer {year+1}'] + last_years
-            
-            last_year_crop = list(last_seasons.values())[-1]
-            if n_seasons > 1:
-                prev_last_year_crop = list(last_seasons.values())[-2]
-                if n_seasons > 2:
-                    prev__prev_last_year_crop = list(last_seasons.values())[-3]
-                else:
-                    prev__prev_last_year_crop = None
+        seasons_by_year = {int(year): season for year, season in last_seasons.items()}
+        historical_values = []
+        for year in last_years:
+            if year.startswith('Año sin establecer'):
+                season = None
             else:
-                prev__prev_last_year_crop = None
-                prev_last_year_crop = None
-            
-            selection = lambda x: list(x.keys()) if show == 'Cultivo' else list(x.values()) 
-            filter_ = lambda x: selection(x) if x is not None else None
-            
-            new_file_data_lists.append([field,
-                                        info['superficie'],
-                                        filter_(prev__prev_last_year_crop),
-                                        filter_(prev_last_year_crop),
-                                        filter_(last_year_crop),
-                                       info['superficie']])
-            
-        else:
-            new_file_data_lists.append([field, info['superficie'], None, None, None, info['superficie']])
-            last_years = ['Años sin establecer 1', 'Año sin establecer 2', 'Año sin establecer 3']
-        last_seasons_list = last_seasons.keys()   
+                season = seasons_by_year.get(int(year))
 
-        
-    #new_file_data_array = np.array(new_file_data_lists)
-    
-    new_file_data_df = pd.DataFrame(new_file_data_lists, columns=['Parcela', 'Superficie',
-                                                                  str(last_years[-3]), str(last_years[-2]), str(last_years[-1]),
-                                                                  'Dividir'])  
-    
-    
+            if season is None:
+                historical_values.append(None)
+            elif show == 'Cultivo':
+                historical_values.append(list(season.keys()))
+            else:
+                historical_values.append(list(season.values()))
+
+        new_file_data_lists.append([
+            field,
+            info['superficie'],
+            *historical_values,
+            info['superficie'],
+        ])
+
+    latest_year = max(available_years, default=1999)
+    season_year = col.number_input(
+        'Año',
+        value=latest_year+1,
+        min_value=2000,
+        max_value=2100,
+        step=1,
+        help='Año de la temporada administrativa de la PAC. Ej: Temporada septiembre 2023 - agosto 2024 => año 2024',
+        key=f'season year {st.session_state.file_name} {st.session_state.rerun_seed}',
+    )
+    year_columns = [str(year) for year in last_years]
+    new_file_data_df = pd.DataFrame(
+        new_file_data_lists,
+        columns=['Parcela', 'Superficie', *year_columns, 'Dividir'],
+    )
+
+
     # MOUNTING AG GRID WITH DIVISIONS COLUMN EDITABLE TO SET THE NUMBER OF DIVISIONS IN THE FIELD
     for year in last_years:
         if str(year).startswith('Año sin establecer'):
@@ -143,28 +143,40 @@ def set_field_divisions(file_data, show):
     grid_table = AgGrid(new_file_data_df,
                         gridOptions=gridOptions,
                         fit_columns_on_grid_load=True,
-                        height=250,
+                        height=500,
                         width='100%',
                         theme='streamlit',
                         update_mode=GridUpdateMode.GRID_CHANGED,
                         reload_data=False,
                         allow_unsafe_jscode=True,
                         editable=True,
-                        key=f'split parcels table')
+                        key=f'split parcels table {st.session_state.file_name}-{season_year}-{st.session_state.rerun_seed}')
     
     
 
     # CHECKING FOR DIVISION COLUMN VALUES INTEGRITY
 
     new_df = grid_table['data']
+    expected_columns = [
+        'Parcela',
+        'Superficie',
+        *year_columns,
+        'Dividir',
+    ]
+    new_df = new_df.reindex(columns=expected_columns)
 
-    
-    new_df = new_df[['Parcela', 'Superficie', str(last_years[-3]), str(last_years[-2]), str(last_years[-1]), 'Dividir']]
-
+    historical_values_by_field = (
+        new_file_data_df.set_index('Parcela')[year_columns].to_dict('index')
+    )
     new_fields_list = []
 
     correct = True
-    for  field, surface, year_3, year_2, year_1, divide in new_df.values:
+    for field, divide in new_df[['Parcela', 'Dividir']].itertuples(index=False, name=None):
+        historical_values = historical_values_by_field[field]
+        historical_values = [
+            None if pd.isna(value) else value
+            for value in historical_values.values()
+        ]
 
         divisions = str(divide).replace(' ', '').split(',')
 
@@ -193,27 +205,50 @@ def set_field_divisions(file_data, show):
                     
                 new_surface = float(div)
                 
-                new_fields_list.append([new_subfield_name, new_surface, year_3, year_2, year_1])
+                new_fields_list.append([
+                    new_subfield_name,
+                    new_surface,
+                    *historical_values,
+                ])
 
     # RETURNING DATA
     
+    proceed = st.checkbox('Continuar con los datos introducidos', key=f'proceed {st.session_state.file_name}-{season_year}-{st.session_state.rerun_seed}',
+                          disabled=not correct)
     if correct:
                     
-        new_fields_df = pd.DataFrame(np.array(new_fields_list), columns=['Parcela', 'Superficie', str(last_years[-3]), str(last_years[-2]), str(last_years[-1])])
-        
-        return new_fields_df, last_years
+        new_fields_df = pd.DataFrame(
+            new_fields_list,
+            columns=['Parcela', 'Superficie', *year_columns],
+        )
+
+        if proceed:
+            return new_fields_df, last_years, season_year
+        else:
+            return None, None, None
     
     else:
         
-        st.error('Compruebe los valores de división de parcelas. Deben cumplir con la estructura establecida.')
+        st.error('Compruebe los valores de división de parcelas. Deben cumplir con la estructura establecida. (Pulse botón "Ayuda" para más información)')
         
-        return None, None   
+        return None, None, None  
                 
 
-def set_crops(field_divisons_df, last_years):
-    
-    
-    field_divisons_df['Cultivo'] = None
+def set_crops(field_divisons_df, last_years, file_data=None):
+    excluded_by_last_season = pd.Series(False, index=field_divisons_df.index)
+    latest_years = [year for year in last_years if not str(year).startswith('Año sin establecer')]
+    if file_data and latest_years:
+        latest_year = str(latest_years[-1])
+        for index, field in field_divisons_df['Parcela'].items():
+            parent_field = field.split('-')[0]
+            seasons = check_for_past_seasons(file_data.get(parent_field, {}))
+            latest_season = seasons.get(latest_year, seasons.get(int(latest_year), {}))
+            excluded_by_last_season.loc[index] = set(latest_season) == {NOT_IN_PAC_CROP}
+
+    field_divisons_df['Cultivo'] = excluded_by_last_season.map(
+        lambda excluded: NOT_IN_PAC_CROP if excluded else None
+    )
+    field_divisons_df['No incluida en la PAC'] = field_divisons_df['Cultivo'].eq(NOT_IN_PAC_CROP)
     field_divisons_df['Intercambio'] = False#np.nan
     
     
@@ -256,6 +291,7 @@ def set_crops(field_divisons_df, last_years):
                                 }//end class
                                 """)
     gd_2.configure_column('Intercambio', editable=True, cellEditor=checkbox_renderer)
+    gd_2.configure_column('No incluida en la PAC', editable=True, cellEditor=checkbox_renderer)
     
     gd_2.configure_column('Cultivo', editable=True, cellEditor='agSelectCellEditor', cellEditorParams={'values': crop_list })
 
@@ -278,11 +314,16 @@ def set_crops(field_divisons_df, last_years):
     
     df = grid_table_2['data']
 
-    df = df[['Parcela', 'Superficie', str(last_years[-3]), str(last_years[-2]), str(last_years[-1]), 'Cultivo', 'Intercambio']]
+    historical_columns = [str(year) for year in last_years]
+    df = df[['Parcela', 'Superficie', *historical_columns, 'Cultivo', 'No incluida en la PAC', 'Intercambio']].copy()
 
     df['Intercambio'].fillna(False, inplace=True)
     df['Intercambio'][df['Intercambio'] == 1]
     df['Intercambio'].replace(1, True)
+    excluded = df['No incluida en la PAC'].fillna(False).astype(bool) | df['Cultivo'].eq(NOT_IN_PAC_CROP)
+    df.loc[excluded, 'Cultivo'] = NOT_IN_PAC_CROP
+    df.loc[excluded, 'Intercambio'] = False
+    df['No incluida en la PAC'] = excluded
     
     return df
 
@@ -328,16 +369,29 @@ def plot_crop_percents(percents):
 
 
 def checker(fields_df, exchange_df):
-    
 
+    excluded = fields_df['Cultivo'].eq(NOT_IN_PAC_CROP)
+    if 'No incluida en la PAC' in fields_df.columns:
+        excluded |= fields_df['No incluida en la PAC'].fillna(False).astype(bool)
+    included_fields = fields_df.loc[~excluded]
 
-    if fields_df['Cultivo'].isna().any():
-        st.warning('Complete la tabla asignando cultivos a todas las parcelas de la lista')
+    if included_fields.empty:
+        st.warning('No hay parcelas incluidas en la PAC para comprobar.')
+        return True
+
+    if included_fields['Cultivo'].isna().any():
+        st.warning('Hay parcelas sin asignar cultivos. Aseguresé de que no han sido incluidas en la PAC de este año.')
         return None
+
     if exchange_df is None:
         st.write('-- No hay ningún intercambio de superficie')
-        
-    checker_ = PAC_2023_2027(fields_df, exchange_df)
+
+    if len(included_fields) > 0:
+        st.warning("Hay parcelas de la lista que no están incluidas en la PAC de esta temporada.")
+
+
+
+    checker_ = PAC_2023_2027(included_fields, exchange_df)
     
     #crops, crops_percent, wrong_fields = checker_.return_info()    
     pac_check_conditionality = checker_.check_conditionality()

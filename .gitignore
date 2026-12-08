@@ -7,3 +7,6 @@ _EXPLOTACIONES
 *.venv
 consulting.sql
 tests
+secrets.toml
+backup.sh
+/logs/

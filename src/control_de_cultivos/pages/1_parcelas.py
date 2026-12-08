@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import streamlit as st
 st.set_page_config(
     page_title="Control de cultivos",
@@ -9,7 +11,11 @@ st.set_page_config(
 
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility
-from lib.support.prev_data_management import  manage_previous_data, download_file_with_data
+from lib.support.prev_data_management import (
+    download_file_with_data,
+    manage_previous_data,
+    save_exploitation_json,
+)
 from lib.support.functions import check_fastapi_status
 from lib.support.classes import UserManager
 
@@ -56,9 +62,17 @@ if file_data is not None:
         new_field_ = new_field()
         
         new_field_df = display_new_field(new_field_)
-                
+        original_file_data = deepcopy(file_data)
         file_data_ = update_new_field(new_field_, file_data, new_field_df)
         st.session_state.file_data = file_data_
+
+        if working_fastapi and file_data_ != original_file_data:
+            correct = save_exploitation_json(file_data_)
+            if correct:
+                st.rerun()
+            else:
+                st.error("Error al guardar los datos en la nube. Por favor, inténtelo de nuevo más tarde.")
+
 
     elif tab == "Eliminar parcela":
         st.header("Eliminar parcela")
@@ -71,4 +85,3 @@ else:
 
 # MARK:DOWNLOAD FILE BUTTON
 download_file_with_data()
-

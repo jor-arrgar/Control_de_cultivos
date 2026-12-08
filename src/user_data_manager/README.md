@@ -16,6 +16,14 @@ curl -X POST "http://localhost:7071/api/get_explotations_list"   -H "Content-Typ
 curl -X POST "http://localhost:7071/api/get_explotation_data"   -H "Content-Type: application/json"   -d '{"check":0,"user":"test","userKey":"miPassword", "explotation":"test_con_temporadas.json"}' ; echo
 ```
 
+### Guardar datos de explotación
+
+```bash
+curl -X POST "http://localhost:7071/api/save_explotation_data" \
+  -H "Content-Type: application/json" \
+  -d '{"check":0,"user":"test","userKey":"miPassword","explotation":"test_con_temporadas.json","file_data":{"Parcela 1":{"superficie":10}}}' ; echo
+```
+
 ### Datos de usuario
 
 ```bash

@@ -1,6 +1,7 @@
 import os
 import requests
 import json
+import time
 from typing import Literal
 
 
@@ -104,14 +105,21 @@ class UserManager():
     def oidc_authentication(self):
 
         if not st.user.is_logged_in:
+            st.session_state.pop('auth_time', None)
+            st.session_state.pop('user_info', None)
             st.login()  # Takes values from secrets.toml
             st.stop()
 
-        elif 'user_info' not in st.session_state:
-            self.set_up_user_info()
-
         else:
-            pass
+            user_info = st.user.to_dict()
+            email = user_info.get('email')
+            current_user_info = st.session_state.get('user_info', {})
+
+            if (
+                current_user_info.get('email') != email
+                or 'auth_time' not in st.session_state
+            ):
+                self.set_up_user_info()
 
 
     def set_up_user_info(self):
@@ -121,6 +129,7 @@ class UserManager():
             'name': st.user.to_dict().get('name'),
             'oid': st.user.to_dict().get('oid')
         }
+        st.session_state.auth_time = time.time_ns()
 
 ################################################################################################################
 
@@ -201,27 +210,46 @@ class Form():
     def _load_table_properties(self):
 
         
-        url = self.FASTAPI_URL + f"/proxy/generaldb/get_table_struct?table_name={self.table_name}"
+        url = self.FASTAPI_URL + f"/proxy/generaldb/get_table_struct"
 
         @st.cache_data(ttl=60*5)
-        def get_data():
-            return requests.get(url)
-        response = get_data()
+        def get_data(request_url, table_name):
+            response = requests.get(
+                request_url,
+                params={"table_name": table_name},
+                timeout=(3.05, 35),
+            )
+            response.raise_for_status()
+            return response.json()
 
         try:
-            columns = response.json()
-            if isinstance(columns, dict):
-                if columns.get('message') == 'HTTP error':
-                    columns = []
-                    st.error(f'Error al descargar las propiedades de tabla "{self.table_name}":')
-                    st.write(response.json())
-                else:
-                    pass
-            elif not isinstance(columns, list) or len(columns) == 0 or not isinstance(columns[0], dict):
+            response_data = get_data(url, self.table_name)
+            if isinstance(response_data, dict):
+                st.error(f'Error al descargar las propiedades de tabla "{self.table_name}":')
+                st.write(response_data)
+                columns = []
+            elif (
+                not isinstance(response_data, list)
+                or not response_data
+                or not isinstance(response_data[0], dict)
+            ):
                 st.error(f'Error al descargar las propiedades de tabla "{self.table_name}": Result not "list" or len=0 or no "dict" in list')
-                st.write(response.json())
+                st.write(response_data)
+                columns = []
+            else:
+                columns = response_data
 
-        except Exception as e:
+        except requests.exceptions.Timeout:
+            columns = []
+            st.error(f'Timeout al descargar las propiedades de tabla "{self.table_name}".')
+        except requests.exceptions.RequestException as e:
+            columns = []
+            status = e.response.status_code if e.response is not None else type(e).__name__
+            st.error(
+                f'Error al descargar las propiedades de tabla "{self.table_name}" '
+                f'({status}).'
+            )
+        except ValueError as e:
             columns = []
             st.error(f'Error al descargar las propiedades de tabla "{self.table_name}"')
             st.write(e)
@@ -310,19 +338,26 @@ class Form():
     @st.cache_data(ttl=60*5)
     def get_unique_values(_self, column):
 
-        url = _self.FASTAPI_URL + f"/proxy/generaldb/get_column_uniques?table_name={_self.table_name}&column_name={column}"
-        response = requests.get(url)
+        url = _self.FASTAPI_URL + "/proxy/generaldb/get_column_uniques"
+        response = requests.get(
+            url,
+            params={"table_name": _self.table_name, "column_name": column},
+            timeout=(3.05, 35),
+        )
+        response.raise_for_status()
         try:
             options = response.json()
             if not isinstance(options, list):
-                options = []
-                raise(f"Error when loading unique values for '{_self.table_name}.{column}': Result not 'list'")
-            else:
-                options.append('NUEVO')
-        except Exception as e:
-            options = []
-            raise(f"Error when loading unique values for '{_self.table_name}.{column}': {e}")
+                raise ValueError(
+                    f"Result for '{_self.table_name}.{column}' is not a list"
+                )
+        except ValueError as e:
+            raise ValueError(
+                f"Error when loading unique values for "
+                f"'{_self.table_name}.{column}': {e}"
+            ) from e
 
+        options.append('NUEVO')
         return options
 
 
@@ -361,5 +396,3 @@ class Form():
                     converted_values[c] = value  # Keep as is for unknown types
             except Exception as e:
                 return False, {"message": f"Error al convertir el valor del campo '{c}' a su tipo de dato esperado '{data_type}': {e}"}
-
-

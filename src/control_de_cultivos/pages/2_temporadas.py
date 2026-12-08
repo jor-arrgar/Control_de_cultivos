@@ -1,5 +1,6 @@
-import pandas as pd
+from copy import deepcopy
 
+import pandas as pd
 import streamlit as st
 st.set_page_config(
     page_title="Control de cultivos",
@@ -10,7 +11,11 @@ st.set_page_config(
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility
 from lib.support.functions import merge_by_field
-from lib.support.prev_data_management import  manage_previous_data, download_file_with_data
+from lib.support.prev_data_management import (
+    download_file_with_data,
+    manage_previous_data,
+    save_exploitation_json,
+)
 from lib.support.functions import check_fastapi_status
 from lib.support.classes import UserManager
 
@@ -44,7 +49,7 @@ file_data = st.session_state.get('file_data', None)
 
 if file_data is not None and file_data != {}:
     c3, c4 = st.columns(2)
-    year = c3.number_input('Año', 2000)
+    
     #display_data(file_data)
 
 
@@ -53,7 +58,7 @@ if file_data is not None and file_data != {}:
     division_tab, crops_tab = st.tabs(['1. División de parcelas', '2. Asignación de cultivos a cada parcela/división'])
 
     with division_tab:
-        field_divisions, last_years = set_field_divisions(file_data, show)
+        field_divisions, last_years, year = set_field_divisions(file_data, show, c3)
 
     with crops_tab:
         if field_divisions is not None:
@@ -63,7 +68,7 @@ if file_data is not None and file_data != {}:
                         unsafe_allow_html=True)
             
             
-            new_crops_df = set_crops(field_divisions, last_years)
+            new_crops_df = set_crops(field_divisions, last_years, file_data)
             exchanged = field_exchange(new_crops_df)
             if exchanged is not None:
                 exchanged_df = pd.DataFrame(exchanged)
@@ -75,21 +80,29 @@ if file_data is not None and file_data != {}:
             if check_ is not None:
                 merged_fields = merge_by_field(new_crops_df)
 
-
                 bypass, replace, not_assigned = check_for_bypasses(new_crops_df, year, file_data, check_)
-                
+
                 if st.sidebar.button('Relacion catastral'):
                     display_fields_pop_up(file_data)
                     
                 #file_data_ = add_new_season(file_data, exchanged_df, merged_fields, year)
                 #st.write(file_data_)
+
                 if bypass and replace and not_assigned and st.button('Update'):
-                    
+                    original_file_data = deepcopy(file_data)
                     file_data_ = add_new_season(file_data, exchanged_df, merged_fields, year)
                     st.write(file_data_)
                     st.session_state.file_data = file_data_
+                    if working_fastapi and file_data_ != original_file_data:
+                        correct = save_exploitation_json(file_data_)
+                        if not correct:
+                            st.error("Error al guardar los datos en la nube. Por favor, inténtelo de nuevo más tarde.")
+                        else:
+                            st.rerun()
                 #st.experimental_rerun()
-
+        else:
+            st.warning('Revise la tabla de divisiones de parcelas. Puede que la configuración establecida sea incorrecta o que no haya marcado \
+                       casilla de verificación "Continuar con los datos introducidos"')
 else:
     st.warning('Cargue datos o genere una nueva explotación')
 

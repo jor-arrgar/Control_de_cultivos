@@ -34,6 +34,14 @@ curl -X POST "http://127.0.0.1:8001/proxy/user_data/explotation" \
   -d '{"user":"test","userKey":"secret123","check":0,"explotation":"test_exploitation.json"}' ; echo
 ```
 
+### Save exploitation data
+
+```bash
+curl -X POST "http://127.0.0.1:8001/proxy/user_data/explotation" \
+  -H "Content-Type: application/json" \
+  -d '{"user":"test","userKey":"secret123","check":0,"explotation":"test_exploitation.json","file_data":{"Parcel 1":{"superficie":10}}}' ; echo
+```
+
 ### Get user info (db)
 
 ```bash

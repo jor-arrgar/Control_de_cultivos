@@ -14,18 +14,18 @@ def new_field():
     
     
     c1, c2 = st.columns((3, 2))
-    field_name = c1.text_input('Nombre de parcela').lower()
-    field_surface = c2.number_input('Superficie (hectareas)')
+    field_name = c1.text_input('Nombre de parcela', key=f'field name {st.session_state.rerun_seed}').lower()
+    field_surface = c2.number_input('Superficie (hectareas)', min_value=0.0, step=0.1, key=f'field surface {st.session_state.rerun_seed}')
     
     c1_, c2_, c3_, c4_, c5_ = st.columns((2, 1, 1, 1, 1))
-    town = c1_.text_input('Municipio').lower()
-    poligono = c2_.number_input('Polígono', min_value=0)
-    parcela = c3_.number_input('Parcela', min_value=0)
+    town = c1_.text_input('Municipio', key=f'town {st.session_state.rerun_seed}').lower()
+    poligono = c2_.number_input('Polígono', min_value=0, key=f'poligono {st.session_state.rerun_seed}')
+    parcela = c3_.number_input('Parcela', min_value=0, key=f'parcela {st.session_state.rerun_seed}')
     
     c4_.write('·'*25); c5_.write('·'*25)
-    pozo = c4_.segmented_control('select', ['Pozo'], label_visibility='collapsed', key='pozo_selector')
+    pozo = c4_.segmented_control('select', ['Pozo'], label_visibility='collapsed', key=f'pozo_selector {st.session_state.rerun_seed}')
     pozo = True if pozo == 'Pozo' else False
-    rent = c5_.segmented_control('select', ['En renta'], label_visibility='collapsed', key='rent_selector')
+    rent = c5_.segmented_control('select', ['En renta'], label_visibility='collapsed', key=f'rent_selector {st.session_state.rerun_seed}')
     rent = True if rent == 'En renta' else False
     
     new_field = {field_name: {'superficie':field_surface,
@@ -155,8 +155,11 @@ rewriting. Returns the file data updated with the new/modify field'''
         disable = True
     else:
         disable = False
-    if not dialog_box or c1.button('Añadir parcela', disabled=disable):
-        
+    
+    #if not dialog_box or c1.button('Añadir parcela', disabled=disable):
+    if c1.button('Añadir parcela', disabled=disable):
+
+
         update, codes, new_field_loc, all_fields = check_for_existing_field(file_data, new_field)
         field_name = st.session_state.get('field_name', None)
   

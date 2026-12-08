@@ -6,6 +6,7 @@ import pandas as pd
 import numpy as np
 
 from lib.pages.p1_parcelas.new_field import display_all_fields
+from lib.PAC.checkers import NOT_IN_PAC_CROP
 
 
 def group_by(df, groups_column, column_to_be_grouped, rent_column):
@@ -85,7 +86,8 @@ def display_all_field_crops(file_data):
             for year_dict, year in zip(crops_and_surfaces, years):
                 
                 for crop, surface in year_dict.items():
-                    
+                    if crop == NOT_IN_PAC_CROP:
+                        continue
                     crop_data.append([field, crop, surface, year])
             
         else:

@@ -81,6 +81,15 @@ def get_explotation(user: str, explotation_name: str) -> dict | None:
     return explotation_json
 
 
+def save_explotation(user: str, explotation_name: str, explotation_data: dict) -> None:
+    explotation_path = f"exploitations/{explotation_name}"
+    AzureBlobStorageManager().upload_blob(
+        container_name=f"user-{user}",
+        blob_path=explotation_path,
+        data=json.dumps(explotation_data, ensure_ascii=False, indent=2),
+    )
+
+
 # MARK: Database interaction
 
     # GENERAL

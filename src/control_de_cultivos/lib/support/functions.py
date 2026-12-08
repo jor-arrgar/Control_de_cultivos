@@ -1,5 +1,7 @@
 import requests 
 import os
+
+from lib.PAC.checkers import NOT_IN_PAC_CROP
         
 def traduce_booleans(bool_):
     
@@ -16,10 +18,17 @@ def merge_by_field(subfields_df):
     
     fields_merged = {k: v for k, v in zip(fields, [{} for i in range(len(fields))])}
     
-    for subfield, surface, crop in subfields_df[['Parcela', 'Superficie', 'Cultivo']].values:
+    crop_columns = ['Parcela', 'Superficie', 'Cultivo']
+    if 'No incluida en la PAC' in subfields_df.columns:
+        crop_rows = subfields_df[crop_columns + ['No incluida en la PAC']].values
+    else:
+        crop_rows = ((*row, False) for row in subfields_df[crop_columns].values)
+
+    for subfield, surface, crop, excluded in crop_rows:
         
         field = subfield.split('-')[0]
-        
+        if excluded or crop == NOT_IN_PAC_CROP:
+            crop = NOT_IN_PAC_CROP
         fields_merged[field].update({crop:surface})
         
     return fields_merged
@@ -27,9 +36,14 @@ def merge_by_field(subfields_df):
 
 
 def check_fastapi_status():
-    FASTAPI_URL = os.getenv("FASTAPI_URL", "http://127.0.0.1:8001") + "/health"
+    FASTAPI_URL = os.getenv("FASTAPI_URL", "http://127.0.0.1:8001").rstrip("/")
     try:
-        response = requests.get(FASTAPI_URL)
+        response = requests.get(
+            f"{FASTAPI_URL}/health",
+            params={"level": 0},
+            timeout=(2, 4),
+        )
+        response.raise_for_status()
         return response.status_code == 200
-    except:
+    except requests.exceptions.RequestException:
         return False

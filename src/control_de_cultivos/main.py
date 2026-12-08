@@ -4,7 +4,7 @@ st.set_page_config(
     layout="wide",
     page_icon="🌱",
     )
-
+import random
 
 from lib.support.classes import UserManager
 
@@ -15,6 +15,8 @@ def main():
 
     # @NOTE: Implement user auth system here
     UserManager()
+
+    st.session_state.setdefault("rerun_seed", random.randint(0, 1000000))
 
     if 'last_page' not in st.session_state:
         st.switch_page("pages/0_inicio.py")
