@@ -2,8 +2,12 @@
 *.ipynb
 __pycache__
 *.json
+!src/parcels_manager/host.json
 _EXPLOTACIONES
 .agents
 *.venv
 consulting.sql
 tests
+secrets.toml
+backup.sh
+/logs/

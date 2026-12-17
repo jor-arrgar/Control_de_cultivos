@@ -1,0 +1,4 @@
+azure-functions>=2.3.0
+azure-identity>=1.27.0
+pyodbc>=5.5.0
+sqlalchemy>=2.1.8

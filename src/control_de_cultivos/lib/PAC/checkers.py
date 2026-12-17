@@ -1,4 +1,8 @@
+import streamlit as st
+import pandas as pd
 
+
+NOT_IN_PAC_CROP = 'No incluida en la PAC'
 crop_list = ['Ajo', 'Barbecho', 'Barbecho semillado', 'Cebada', 'Centeno', 'Colza', 'Garbanzo', 'Girasol',
              'Guisante', 'Lenteja' , 'Maiz', 'Patata', 'Remolacha', 'Trigo', 'Triticale', '']
 
@@ -15,8 +19,12 @@ class PAC_checker():
     not_allowed_time_series = []
     
     def __init__(self, fields_dataframe, exchange_dataframe):
-        
-        self.data = fields_dataframe
+
+        excluded = fields_dataframe['Cultivo'].eq(NOT_IN_PAC_CROP)
+        if 'No incluida en la PAC' in fields_dataframe.columns:
+            excluded |= fields_dataframe['No incluida en la PAC'].fillna(False).astype(bool)
+
+        self.data = fields_dataframe.loc[~excluded].copy()
         self.exchange = exchange_dataframe
         
         self._crop_distribution()
@@ -75,35 +83,41 @@ class PAC_checker():
         
         wrong_crop_series_fields = []
 
-        
-        for fields in self.data.values:
-            
-            field = fields[0]
-            #past_crops_ = [crop.replace('[', '').replace(']', '').replace("'", '') for crop in list(set(fields[2:-1]))]
-            past_crops = {}
-            #import streamlit as st
-            #st.write(fields)
-            past_crops_lists = [eval(str(year)) for year in fields[2:-2]]
+        historical_columns = [
+            column for column in self.data.columns
+            if column not in ('Parcela', 'Superficie', 'Cultivo', 'Intercambio', 'No incluida en la PAC')
+        ]
 
-            past_crops_list = []
-            
-            [past_crops_list.extend(year) for year in past_crops_lists if year is not None]
-            all_crops = set(past_crops_list)
-            [past_crops.update({crop:0}) for crop in all_crops]
-            
-            for year in past_crops_lists:
-                if year is None:
+        for _, fields in self.data.iterrows():
+
+            field = fields['Parcela']
+            past_crops = {}
+
+            past_crops_lists = []
+            for historical_value in fields[historical_columns]:
+                if pd.isna(historical_value):
                     continue
+                year_crops = [
+                    crop.strip()
+                    for crop in str(historical_value).split(', ')
+                    if crop.strip() and crop.strip() != NOT_IN_PAC_CROP
+                ]
+                past_crops_lists.append(year_crops)
+
+            all_crops = {crop for year in past_crops_lists for crop in year}
+            for crop in all_crops:
+                past_crops[crop] = 0
+
+            for year in past_crops_lists:
                 for crop in year:
                     past_crops[crop] += 1
 
+            actual_crop = fields['Cultivo']
 
-            actual_crop = fields[-1]
             
             if any([value >= 3 for value in past_crops.values()]) and (actual_crop in past_crops.keys()):
                 wrong_crop_series_fields.append(field)
 
-                
         self.wrong_crop_series = wrong_crop_series_fields
 
         
@@ -175,6 +189,9 @@ class PAC_2023_2027(PAC_checker):
     
     
     def check_conditionality(self):
+
+        if self.data.empty:
+            return 0
         
         crops_sorted_tuples = list(self.crops_sorted_dict.items())
 
@@ -219,6 +236,9 @@ class PAC_2023_2027(PAC_checker):
             return unfullfilments
     
     def check_ecoregimen(self, ecoregimen):
+
+        if self.data.empty:
+            return 0
         
         if ecoregimen in [3, 4, 5]: # Rotación y siembra directa en secano, secano húmedo y regadío
 
@@ -274,7 +294,7 @@ class PAC_2023_2027(PAC_checker):
     def error_code_translator(error_):
         
         if '*' in error_:
-            split = error.split('*')
+            split = error_.split('*')
             fields = eval(split[1])
             error = split[0]
         else:

@@ -2,6 +2,8 @@
 
 Servicio de entrega de datos de usuario de la aplicación. Accede a los datos del usuario y sus explotaciones guardadas en la nube (almacén).
 
+La activación de campañas y la gestión SQL de parcelas pertenecen a la Function App separada `src/parcels_manager`; este servicio no expone esas operaciones.
+
 ## Usage
 
 ### Lista de explotaciones para usuario
@@ -14,6 +16,14 @@ curl -X POST "http://localhost:7071/api/get_explotations_list"   -H "Content-Typ
 
 ```bash
 curl -X POST "http://localhost:7071/api/get_explotation_data"   -H "Content-Type: application/json"   -d '{"check":0,"user":"test","userKey":"miPassword", "explotation":"test_con_temporadas.json"}' ; echo
+```
+
+### Guardar datos de explotación
+
+```bash
+curl -X POST "http://localhost:7071/api/save_explotation_data" \
+  -H "Content-Type: application/json" \
+  -d '{"check":0,"user":"test","userKey":"miPassword","explotation":"test_con_temporadas.json","file_data":{"Parcela 1":{"superficie":10}}}' ; echo
 ```
 
 ### Datos de usuario

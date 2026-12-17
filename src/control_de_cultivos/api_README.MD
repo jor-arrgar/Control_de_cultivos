@@ -10,6 +10,9 @@ Dedicated to act as an intermediary between Streamlit GUI and Azure Proxi servic
 curl "http://127.0.0.1:8001/health" ; echo # End with newline
 ```
 
+The default `level=1` checks both Function apps; use `/health?level=0` to check
+FastAPI alone.
+
 ### Get user explotations
 
 ```bash
@@ -32,6 +35,44 @@ curl "http://127.0.0.1:8001/proxy/user_data/explotation?user=test&userKey=secret
 curl -X POST "http://127.0.0.1:8001/proxy/user_data/explotation" \
   -H "Content-Type: application/json" \
   -d '{"user":"test","userKey":"secret123","check":0,"explotation":"test_exploitation.json"}' ; echo
+```
+
+### Save exploitation data
+
+```bash
+curl -X POST "http://127.0.0.1:8001/proxy/user_data/explotation" \
+  -H "Content-Type: application/json" \
+  -d '{"user":"test","userKey":"secret123","check":0,"explotation":"test_exploitation.json","file_data":{"Parcel 1":{"superficie":10}}}' ; echo
+```
+
+### Activate a campaign in the parcels service
+
+The GUI sends the selected user, exploitation JSON, and campaign year through
+FastAPI. FastAPI forwards them to `parcels_manager`; that Function app does not
+read Blob Storage.
+
+```bash
+curl -X POST "http://127.0.0.1:8001/proxy/parcels/activate_campaign" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user_id":"test",
+    "explotation":"test_exploitation.json",
+    "season_year":2026,
+    "file_data":{
+      "Parcela 1":{
+        "superficie":10,
+        "localizacion":{
+          "provincia":"Valladolid",
+          "municipio":"Valladolid",
+          "poligono":1,
+          "parcela":1
+        },
+        "pozo":false,
+        "renta":false,
+        "temporadas":{"2026":{"Trigo":10}}
+      }
+    }
+  }' ; echo
 ```
 
 ### Get user info (db)

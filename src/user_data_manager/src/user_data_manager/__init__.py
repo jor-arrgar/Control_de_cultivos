@@ -15,5 +15,5 @@ def main() -> None:
     else:
         print('User already authenticated before!')
 
-    print(f'Running Azure Functions Tool in {root}')
-    subprocess.run(['func', 'start', 'host'], cwd=root)
+    print(f'Running Azure Functions Tool in {root} & port 7071')
+    subprocess.run(['func', 'start', 'host', '--port', '7071'], cwd=root)

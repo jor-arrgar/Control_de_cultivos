@@ -4,7 +4,8 @@ st.set_page_config(
     layout="wide",
     page_icon="🌱",
     )
-
+import random 
+st.session_state.setdefault("rerun_seed", random.randint(0, 1000000))
 
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility
@@ -13,7 +14,11 @@ from lib.support.functions import check_fastapi_status
 from lib.support.classes import UserManager
 
 from lib.pages.p0_inicio.welcome_texts import welcome_message, help_messages
-from lib.pages.p3_explotacion.displaing_explotitaion import fields_distributions, crops_distribution
+from lib.pages.p3_explotacion.displaing_explotitaion import (
+    crops_distribution,
+    exploitation_map,
+    fields_distributions,
+)
 
 
 # MARK: Page initialization
@@ -24,7 +29,9 @@ UserManager()
 
 working_fastapi = check_fastapi_status()
 if not working_fastapi:
-    st.warning("La API no está disponible. La funcionalidad de almacenamiento en la nube no está disponible.", icon="⚠️")
+    st.warning("La API no está disponible. La funcionalidad de almacenamiento en la nube no está \
+               disponible. Puede generar datos y descargarlos en formato .json. Puede cargar un \
+               archivo ya generado con datos guardados para seguir trabajando sobre ellos.", icon="⚠️")
     manage_previous_data(mode='local')
 else:
     #st.success("La API está disponible.", icon="✅")
@@ -40,13 +47,18 @@ file_data = st.session_state.get('file_data', None)
 
 
 if file_data is not None and file_data != {}:
-    tab1, tab2 = st.tabs(['Parcelas catastrales','Cultivos por temporada'])
+    tab1, tab2, tab3 = st.tabs(
+        ['Mapa de explotación', 'Cultivos por temporada', 'Parcelas catastrales']
+    )
 
-    with tab1:
+    with tab3:
         fields_distributions(file_data)
         
     with tab2:
         crops_distribution(file_data)
+
+    with tab1:
+        exploitation_map(file_data)
 
 else:
     st.warning('Cargue datos o genere una nueva explotación')

@@ -35,7 +35,9 @@ build-backend = "uv_build"
 [tool.uv.workspace]
 members = [
     "src/user_data_manager",
+    "src/parcels_manager",
 ]
 exclude = [
-    "src/user_data_manager"
+    "src/user_data_manager",
+    "src/parcels_manager",
     ]
