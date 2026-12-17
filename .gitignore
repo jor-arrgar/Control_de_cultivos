@@ -2,6 +2,7 @@
 *.ipynb
 __pycache__
 *.json
+!src/parcels_manager/host.json
 _EXPLOTACIONES
 .agents
 *.venv
