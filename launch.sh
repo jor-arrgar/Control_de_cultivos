@@ -3,8 +3,21 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 FUNCTION_PROJECT="$ROOT/src/user_data_manager"
+PARCELS_PROJECT="$ROOT/src/parcels_manager"
 SCRIPT="$ROOT/launch.sh"
 export PATH="$HOME/.local/bin:$PATH"
+
+SIMPLIFY_ARCHITECTURE_VALUE="${SIMPLIFY_ARCHITECTURE:-0}"
+if [[ ! "$SIMPLIFY_ARCHITECTURE_VALUE" =~ ^[+-]?[0-9]+$ ]]; then
+    echo "SIMPLIFY_ARCHITECTURE must be an integer; got '$SIMPLIFY_ARCHITECTURE_VALUE'." >&2
+    exit 2
+fi
+if [[ "$SIMPLIFY_ARCHITECTURE_VALUE" =~ ^\+?0*[1-9][0-9]*$ ]]; then
+    SIMPLIFIED_ARCHITECTURE=1
+else
+    SIMPLIFIED_ARCHITECTURE=0
+fi
+export SIMPLIFY_ARCHITECTURE="$SIMPLIFY_ARCHITECTURE_VALUE"
 
 required_python_version() {
     local project_file="$1/pyproject.toml"
@@ -69,6 +82,43 @@ sync_project() {
     (cd "$project_path" && uv sync --locked)
 }
 
+check_fastapi_port() {
+    local port="${FASTAPI_PORT:-8001}"
+    local status
+
+    if [[ ! "$port" =~ ^[0-9]+$ ]] || ((port < 1 || port > 65535)); then
+        echo "FASTAPI_PORT must be a TCP port from 1 to 65535; got '$port'." >&2
+        return 1
+    fi
+
+    status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+        --max-time 2 "http://127.0.0.1:$port/health" 2>/dev/null)" || status="000"
+    if [[ "$status" == "200" ]]; then
+        return 0
+    fi
+
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+        echo "Port $port is already accepting connections, but its /health endpoint did not return HTTP 200." >&2
+        if command -v lsof >/dev/null 2>&1; then
+            lsof -nP -iTCP:"$port" -sTCP:LISTEN >&2 || true
+        elif command -v fuser >/dev/null 2>&1; then
+            local pids
+            pids="$(fuser -n tcp "$port" 2>/dev/null || true)"
+            for pid in $pids; do
+                ps -p "$pid" -o pid=,ppid=,args= >&2
+            done
+        elif command -v ss >/dev/null 2>&1; then
+            ss -ltnp "sport = :$port" >&2 || true
+        else
+            pgrep -af 'uvicorn|control_de_cultivos\.api' >&2 || true
+            echo "Install lsof or psmisc to identify the port owner (for example: sudo apt install lsof)." >&2
+        fi
+        echo "Stop only the confirmed project process, then retry. On Linux: kill -TERM <PID>." >&2
+        echo "If permission is denied, use sudo kill -TERM <PID>." >&2
+        return 1
+    fi
+}
+
 open_shell() {
     local title="$1"
     local mode="$2"
@@ -91,12 +141,26 @@ open_shell() {
 
 if [[ "${1:-}" == "main" ]]; then
     cd "$ROOT"
+    if ((SIMPLIFIED_ARCHITECTURE == 0)); then
+        check_fastapi_port
+    fi
     exec uv run cultivos
 elif [[ "${1:-}" == "functions" ]]; then
+    if ((SIMPLIFIED_ARCHITECTURE > 0)); then
+        echo "SIMPLIFY_ARCHITECTURE is enabled; skipping Azure Functions."
+        exit 0
+    fi
     cd "$FUNCTION_PROJECT"
     exec uv run user-manager
+elif [[ "${1:-}" == "parcels" ]]; then
+    if ((SIMPLIFIED_ARCHITECTURE > 0)); then
+        echo "SIMPLIFY_ARCHITECTURE is enabled; skipping Parcels Manager Functions."
+        exit 0
+    fi
+    cd "$PARCELS_PROJECT"
+    exec uv run parcels-manager
 elif [[ $# -ne 0 ]]; then
-    echo "Usage: $0 [main|functions]" >&2
+    echo "Usage: $0 [main|functions|parcels]" >&2
     exit 2
 fi
 
@@ -105,11 +169,19 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 ensure_python_version "$ROOT"
-ensure_python_version "$FUNCTION_PROJECT"
-install_functions_core_tools
 sync_project "$ROOT"
-sync_project "$FUNCTION_PROJECT"
 
-open_shell "Control de Cultivos" main
-open_shell "Azure Functions" functions
-echo "Started the application and Azure Function in separate shells."
+if ((SIMPLIFIED_ARCHITECTURE > 0)); then
+    open_shell "Control de Cultivos" main
+    echo "SIMPLIFY_ARCHITECTURE=$SIMPLIFY_ARCHITECTURE_VALUE: started only the Streamlit application."
+else
+    ensure_python_version "$FUNCTION_PROJECT"
+    ensure_python_version "$PARCELS_PROJECT"
+    install_functions_core_tools
+    sync_project "$FUNCTION_PROJECT"
+    sync_project "$PARCELS_PROJECT"
+    open_shell "Control de Cultivos" main
+    open_shell "Azure Functions" functions
+    open_shell "Parcels Manager" parcels
+    echo "Started the application and both Azure Function apps in separate shells."
+fi
