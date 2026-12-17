@@ -15,3 +15,4 @@ The aim of this project is to set up a digital system to manage European CAP (Co
 # Agent behaivour
 - When edditing any file, the agent does not need to compile the editted files by default, only if the developers requests a complete agentic programming session (explicit told by developer). Also don't try to execute any file unless the developer tells you explicitly.
 - Check the codebase searching for customiced classes already created for the project before implementing new features. If you have any doubt if using them, ask the developer for help and wait for its answer to decide if create complete new code or use heredable classes or already set up classes.
+- If you have any doubt on how to design or implemnt the user request, ask before creating or editting any file.
