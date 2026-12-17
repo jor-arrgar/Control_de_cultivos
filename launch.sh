@@ -119,50 +119,186 @@ check_fastapi_port() {
     fi
 }
 
+
+# ============================================================
+# TERMINAL PERSONALIZATION
+# ============================================================
+
+set_terminal_identity() {
+    local title="$1"
+    local background="$2"
+    local foreground="$3"
+
+    # Set terminal window title
+    printf '\033]0;%s\007' "$title"
+
+    # Set terminal background and foreground colors
+    printf '\033]11;%s\007' "$background"
+    printf '\033]10;%s\007' "$foreground"
+
+    # Display startup header
+    clear
+    printf '\n'
+    printf '  ╔══════════════════════════════════════════════╗\n'
+    printf '  ║  %-44s║\n' "$title"
+    printf '  ╚══════════════════════════════════════════════╝\n'
+    printf '\n'
+}
+
+
+# ============================================================
+# PROCESS TERMINAL CONFIGURATION
+# ============================================================
+
+get_terminal_theme() {
+    case "$1" in
+        main)
+            TERMINAL_TITLE="🌱 Control de Cultivos"
+            TERMINAL_BACKGROUND="#183526"
+            TERMINAL_FOREGROUND="#d5f5df"
+            ;;
+        functions)
+            TERMINAL_TITLE="👤 Users Manager"
+            TERMINAL_BACKGROUND="#172B45"
+            TERMINAL_FOREGROUND="#d6e8ff"
+            ;;
+        parcels)
+            TERMINAL_TITLE="📦 Parcels Manager"
+            TERMINAL_BACKGROUND="#382344"
+            TERMINAL_FOREGROUND="#f0ddff"
+            ;;
+        *)
+            TERMINAL_TITLE="Project Terminal"
+            TERMINAL_BACKGROUND="#1e1e2e"
+            TERMINAL_FOREGROUND="#cdd6f4"
+            ;;
+    esac
+}
+
+
+# ============================================================
+# OPEN TERMINAL
+# ============================================================
+
 open_shell() {
     local title="$1"
     local mode="$2"
-    local command='"$1" "$2"; exec bash'
+
+    get_terminal_theme "$mode"
+
+    local -a terminal_command=(
+        bash -lc
+        '"$4" "$5"; status=$?; printf "\nProcess exited with status %s. Interactive shell remains open.\n" "$status"; exec bash -i'
+        _
+        "$TERMINAL_TITLE"
+        "$TERMINAL_BACKGROUND"
+        "$TERMINAL_FOREGROUND"
+        "$SCRIPT"
+        "$mode"
+    )
 
     if command -v gnome-terminal >/dev/null 2>&1; then
-        gnome-terminal --title="$title" -- bash -lc "$command" _ "$SCRIPT" "$mode" >/dev/null 2>&1 &
+        gnome-terminal \
+            --title="$TERMINAL_TITLE" \
+            -- bash "${terminal_command[@]:1}" \
+            >/dev/null 2>&1 &
+
     elif command -v konsole >/dev/null 2>&1; then
-        konsole --new-tab -p "tabtitle=$title" -e bash -lc "$command" _ "$SCRIPT" "$mode" >/dev/null 2>&1 &
+        konsole \
+            --new-tab \
+            -p "tabtitle=$TERMINAL_TITLE" \
+            -e bash "${terminal_command[@]:1}" \
+            >/dev/null 2>&1 &
+
     elif command -v x-terminal-emulator >/dev/null 2>&1; then
-        x-terminal-emulator -T "$title" -e bash -lc "$command" _ "$SCRIPT" "$mode" >/dev/null 2>&1 &
+        x-terminal-emulator \
+            -T "$TERMINAL_TITLE" \
+            -e bash "${terminal_command[@]:1}" \
+            >/dev/null 2>&1 &
+
     elif command -v xterm >/dev/null 2>&1; then
-        xterm -T "$title" -e bash -lc "$command" _ "$SCRIPT" "$mode" >/dev/null 2>&1 &
+        xterm \
+            -T "$TERMINAL_TITLE" \
+            -e bash "${terminal_command[@]:1}" \
+            >/dev/null 2>&1 &
+
     else
         mkdir -p "$ROOT/logs"
-        nohup bash "$SCRIPT" "$mode" >"$ROOT/logs/$mode.log" 2>&1 </dev/null &
-        echo "No terminal emulator found; $title is running in the background. Output: logs/$mode.log"
+
+        nohup bash "$SCRIPT" "$mode" \
+            >"$ROOT/logs/$mode.log" \
+            2>&1 </dev/null &
+
+        echo "No terminal emulator found; $title is running in the background."
+        echo "Output: logs/$mode.log"
     fi
 }
 
+
+# ============================================================
+# PROCESS ENTRY POINTS
+# ============================================================
+
 if [[ "${1:-}" == "main" ]]; then
+
+    get_terminal_theme main
+    set_terminal_identity \
+        "$TERMINAL_TITLE" \
+        "$TERMINAL_BACKGROUND" \
+        "$TERMINAL_FOREGROUND"
+
     cd "$ROOT"
+
     if ((SIMPLIFIED_ARCHITECTURE == 0)); then
         check_fastapi_port
     fi
+
     exec uv run cultivos
+
 elif [[ "${1:-}" == "functions" ]]; then
+
     if ((SIMPLIFIED_ARCHITECTURE > 0)); then
         echo "SIMPLIFY_ARCHITECTURE is enabled; skipping Azure Functions."
         exit 0
     fi
+
+    get_terminal_theme functions
+    set_terminal_identity \
+        "$TERMINAL_TITLE" \
+        "$TERMINAL_BACKGROUND" \
+        "$TERMINAL_FOREGROUND"
+
     cd "$FUNCTION_PROJECT"
+
     exec uv run user-manager
+
 elif [[ "${1:-}" == "parcels" ]]; then
+
     if ((SIMPLIFIED_ARCHITECTURE > 0)); then
-        echo "SIMPLIFY_ARCHITECTURE is enabled; skipping Parcels Manager Functions."
+        echo "SIMPLIFY_ARCHITECTURE is enabled; skipping Parcels Manager."
         exit 0
     fi
+
+    get_terminal_theme parcels
+    set_terminal_identity \
+        "$TERMINAL_TITLE" \
+        "$TERMINAL_BACKGROUND" \
+        "$TERMINAL_FOREGROUND"
+
     cd "$PARCELS_PROJECT"
+
     exec uv run parcels-manager
+
 elif [[ $# -ne 0 ]]; then
+
     echo "Usage: $0 [main|functions|parcels]" >&2
     exit 2
 fi
+
+
+# ============================================================
+# PROJECT INITIALIZATION
+# ============================================================
 
 if ! command -v uv >/dev/null 2>&1; then
     install_uv
@@ -171,17 +307,31 @@ fi
 ensure_python_version "$ROOT"
 sync_project "$ROOT"
 
+
+# ============================================================
+# LAUNCH PROCESSES
+# ============================================================
+
 if ((SIMPLIFIED_ARCHITECTURE > 0)); then
+
     open_shell "Control de Cultivos" main
-    echo "SIMPLIFY_ARCHITECTURE=$SIMPLIFY_ARCHITECTURE_VALUE: started only the Streamlit application."
+
+    echo "SIMPLIFY_ARCHITECTURE=$SIMPLIFIED_ARCHITECTURE_VALUE: started only the Streamlit application."
+
 else
+
     ensure_python_version "$FUNCTION_PROJECT"
     ensure_python_version "$PARCELS_PROJECT"
+
     install_functions_core_tools
+
     sync_project "$FUNCTION_PROJECT"
     sync_project "$PARCELS_PROJECT"
+
     open_shell "Control de Cultivos" main
     open_shell "Azure Functions" functions
     open_shell "Parcels Manager" parcels
+
     echo "Started the application and both Azure Function apps in separate shells."
+
 fi
