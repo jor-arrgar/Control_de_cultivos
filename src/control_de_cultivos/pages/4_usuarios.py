@@ -4,6 +4,8 @@ st.set_page_config(
     layout="wide",
     page_icon="🌱",
     )
+import random
+st.session_state.setdefault("rerun_seed", random.randint(0, 1000000))
 
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility

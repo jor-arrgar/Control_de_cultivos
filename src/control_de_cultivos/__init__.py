@@ -239,7 +239,11 @@ def main():
     
     # Start both services
     streamlit_process = launch_streamlit_gui(port=streamlit_port)
-    fastapi_process = launch_fastapi_backend(port=fastapi_port)
+    if int(os.getenv('SIMPLIFY_ARCHITECTURE', 0)) > 0:
+        print('\n=> Simplifying system architecture...\n=> Blocking FastAPI proxi service.')
+        fastapi_process = None
+    else:
+        fastapi_process = launch_fastapi_backend(port=fastapi_port)
     
     print("=" * 60)
     print(f"Services status:")

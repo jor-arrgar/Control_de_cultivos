@@ -4,7 +4,8 @@ st.set_page_config(
     layout="wide",
     page_icon="🌱",
     )
-
+import random
+st.session_state.setdefault("rerun_seed", random.randint(0, 1000000))
 
 from lib.support.pages_control import navigation_menu
 from lib.support.accesibility import accesibility
@@ -29,7 +30,9 @@ UserManager()
 
 working_fastapi = check_fastapi_status()
 if not working_fastapi:
-    st.warning("La API no está disponible. La funcionalidad de almacenamiento en la nube no está disponible.", icon="⚠️")
+    st.warning("La API no está disponible. La funcionalidad de almacenamiento en la nube no está \
+               disponible. Puede generar datos y descargarlos en formato .json. Puede cargar un \
+               archivo ya generado con datos guardados para seguir trabajando sobre ellos.", icon="⚠️")
     manage_previous_data(mode='local')
 else:
     #st.success("La API está disponible.", icon="✅")

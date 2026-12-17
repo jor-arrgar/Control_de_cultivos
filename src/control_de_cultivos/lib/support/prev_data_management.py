@@ -96,6 +96,47 @@ def save_exploitation_json(file_data: dict) -> bool:
     return True
 
 
+def activate_campaign(
+    exploitation_name: str,
+    season_year: int,
+    file_data: dict,
+) -> dict | None:
+    user_email = st.session_state.get('user_info', {}).get('email')
+    auth_time = st.session_state.get('auth_time')
+    if not user_email or auth_time is None or not exploitation_name:
+        st.error("No se pudo identificar la sesión o la explotación que se va a activar.")
+        return None
+
+    fastapi_url = os.getenv("FASTAPI_URL", "http://127.0.0.1:8001")
+    try:
+        response = requests.post(
+            f"{fastapi_url.rstrip('/')}/proxy/parcels/activate_campaign",
+            json={
+                "user_id": "test",
+                "explotation": exploitation_name,
+                "season_year": season_year,
+                "file_data": file_data,
+            },
+            timeout=(3.05, 180),
+        )
+        response.raise_for_status()
+        result = response.json()
+    except requests.exceptions.Timeout:
+        st.error("Se agotó el tiempo de espera al activar la campaña.")
+        return None
+    except ValueError as e:
+        st.error(f"La API devolvió una respuesta de activación no válida: {e}")
+        return None
+    except requests.exceptions.RequestException as e:
+        st.error(f"Error al activar la campaña ({_format_api_error(e)}).")
+        return None
+
+    if not isinstance(result, dict) or result.get("status") not in {"complete", "partial"}:
+        st.error("La API devolvió un resultado de activación no válido.")
+        return None
+    return result
+
+
 # DEPRECATED
 def read_previous_data():
     '''Check for previous data each time the code runs for any reason.
@@ -166,7 +207,6 @@ def read_previous_data():
 
 def manage_previous_data(mode:Literal['local', 'cloud']='local'):
 
-    
     if 'file_data' not in st.session_state:
         st.session_state.file_data = None
     if 'loaded_data' not in st.session_state:
@@ -212,9 +252,16 @@ def manage_previous_data(mode:Literal['local', 'cloud']='local'):
                 st.session_state.file_name = uploaded_file.name.replace('.json', '')
 
         else:
-            c1, c2 = st.sidebar.columns((2,1))
-            c1.success(f"Archivo {mode}: {st.session_state.file_name}")
-            if c2.button('🗑️'):
+            st.session_state.file_name = st.sidebar.text_input('Nombre de archivo (explotación)',
+                                                               help='Cada archivo es una  explotación diferente. Para facilitar ' \
+                                                               'su identificación, se recomienda nombrar el archivo como se quiera ' \
+                                                               'referenciar la explotación junto con las temporadas guardadas (ej. ' \
+                                                               '"secano_20-24", "regadio_2020-2026")')
+            c1, c2, c3 = st.sidebar.columns((3,1,1))
+            c1.success(f"Archivo {mode}: {st.session_state.file_name}.json")
+            del_ = c2.checkbox('Reset')
+            if c3.button('🗑️', help="⚠️Elimine la explotación en pantalla. Aseguresé de haber descargado los datos generados " \
+            "o perderá su trabajo.⚠️\n\n>Marque \"Reset\" para proceder.", disabled=not del_):
                 st.session_state.file_loader += 1
                 st.session_state.loaded_data = False
                 st.session_state.file_data = None
@@ -250,6 +297,7 @@ def manage_previous_data(mode:Literal['local', 'cloud']='local'):
             st.error(f"Error al conectar con la API ({_format_api_error(e)}).")
             st.session_state.file_data = None
             st.session_state.loaded_data = False
+
             return
 
         if not isinstance(exploitations, list) or not all(
@@ -331,8 +379,11 @@ def download_file_with_data():
         file_data_json = json.dumps(st.session_state.file_data, indent=5)
         st.sidebar.download_button(label='Descargar datos',
                                    data=file_data_json,
-                                   file_name=st.session_state.file_name+'.json',
+                                   file_name=st.session_state.file_name,#+'.json',
                                    mime='application/json')
+
+    elif not st.session_state.get('file_name'):
+        st.sidebar.warning('Intruduzca nombre de explotación para el archivo descargable.')
 
     else:
         st.sidebar.warning('No hay datos para descargar')

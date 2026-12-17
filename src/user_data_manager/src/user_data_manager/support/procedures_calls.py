@@ -135,10 +135,3 @@ def restore_previous_row_generic(table_name: str, code: Any) -> None:
 
     except Exception as e:
         raise RuntimeError(f"Failed to restore previous row for table '{table_name}' and code '{code}': {e}") from e
-
-
-__all__ = [
-    "insert_row_generic",
-    "update_row_generic",
-    "restore_previous_row_generic",
-]

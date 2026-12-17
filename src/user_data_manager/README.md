@@ -2,6 +2,8 @@
 
 Servicio de entrega de datos de usuario de la aplicación. Accede a los datos del usuario y sus explotaciones guardadas en la nube (almacén).
 
+La activación de campañas y la gestión SQL de parcelas pertenecen a la Function App separada `src/parcels_manager`; este servicio no expone esas operaciones.
+
 ## Usage
 
 ### Lista de explotaciones para usuario

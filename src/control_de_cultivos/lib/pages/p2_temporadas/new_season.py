@@ -354,17 +354,21 @@ def field_exchange(new_crops_df):
             
                
             
-def plot_crop_percents(percents):
+def plot_crop_surfaces(crops):
     
-    labels = list(percents.keys())
-    values = list(percents.values())
+    labels = list(crops.keys())
+    values = list(crops.values())
 
     fig = go.Figure(data=[go.Pie(labels=labels, values=values)])
 
-    fig.update_traces(textinfo='percent+label', pull=[0.1, 0, 0], hole=0.2)  # Example customization
+    fig.update_traces(
+        texttemplate='%{label}<br>%{percent}<br>%{value:.3f} ha',
+        pull=[0.1, 0, 0],
+        hole=0.2,
+    )
     fig.update_layout(width=300 , height=300)
     
-    st.sidebar.plotly_chart(fig)
+    st.sidebar.plotly_chart(fig, alt='Crop distribution by hectares and percentage')
 
 
 
@@ -418,7 +422,7 @@ def checker(fields_df, exchange_df):
     
     st.sidebar.write('Hc totales: ', checker_.total_surface)
     st.sidebar.write('Hc barbecho minimo: ', checker_.barbecho_surface)
-    plot_crop_percents(checker_.crops_percents)
+    plot_crop_surfaces(checker_.crops)
 
     if pac_check_conditionality == 0 and pac_check_ecoregimen == 0:
         return True

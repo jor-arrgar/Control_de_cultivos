@@ -6,7 +6,31 @@ import pandas as pd
 import numpy as np
 
 from lib.pages.p1_parcelas.new_field import display_all_fields
+from lib.support.classes import InteractiveMap
+from lib.support.functions import traduce_booleans
 from lib.PAC.checkers import NOT_IN_PAC_CROP
+
+
+CROP_COLORS = {
+    'Ajo': '#8c564b',
+    'Barbecho': '#bcbd22',
+    'Barbecho semillado': '#dbdb8d',
+    'Cebada': '#1f77b4',
+    'Centeno': '#aec7e8',
+    'Colza': '#ff7f0e',
+    'Garbanzo': '#2ca02c',
+    'Girasol': '#f1c40f',
+    'Guisante': '#17becf',
+    'Lenteja': '#9467bd',
+    'Maiz': '#e377c2',
+    'Patata': '#d62728',
+    'Remolacha': '#7f7f7f',
+    'Trigo': '#4c78a8',
+    'Triticale': '#59a14f',
+    NOT_IN_PAC_CROP: '#6b7280',
+}
+UNSELECTED_CROP_COLOR = '#bdbdbd'
+UNKNOWN_CROP_COLOR = '#737373'
 
 
 def group_by(df, groups_column, column_to_be_grouped, rent_column):
@@ -231,7 +255,7 @@ def display_crops_by_crops(crops_df):
     
     
 def crops_distribution(file_data):
-    
+     
     
     crops_df = display_all_field_crops(file_data)
     
@@ -242,3 +266,175 @@ def crops_distribution(file_data):
                      'por cultivo': display_crops_by_crops}
     
     grouping_dict[grouping.lower()](crops_df)
+
+
+def _coordinates_center(geometries):
+    positions = []
+
+    def collect(value):
+        if not isinstance(value, (list, tuple)):
+            return
+        if (
+            len(value) >= 2
+            and isinstance(value[0], (int, float))
+            and isinstance(value[1], (int, float))
+        ):
+            positions.append((float(value[0]), float(value[1])))
+            return
+        for item in value:
+            collect(item)
+
+    for geometry in geometries:
+        collect(geometry.get('coordinates'))
+
+    if not positions:
+        return [40.0, -3.7]
+
+    longitudes, latitudes = zip(*positions)
+    return [
+        (min(latitudes) + max(latitudes)) / 2,
+        (min(longitudes) + max(longitudes)) / 2,
+    ]
+
+
+def _reference_points_center(parcel_data):
+    reference_points = []
+    geometries = []
+
+    for _, geometry, _, coordinates in parcel_data:
+        geometries.append(geometry)
+        reference_point = (
+            coordinates.get('referencePoint')
+            if isinstance(coordinates, dict)
+            else None
+        )
+        point_coordinates = (
+            reference_point.get('coordinates')
+            if isinstance(reference_point, dict)
+            and reference_point.get('type') == 'Point'
+            else None
+        )
+        if (
+            isinstance(point_coordinates, (list, tuple))
+            and len(point_coordinates) == 2
+            and all(
+                isinstance(value, (int, float)) and not isinstance(value, bool)
+                for value in point_coordinates
+            )
+        ):
+            longitude, latitude = map(float, point_coordinates)
+            if -180 <= longitude <= 180 and -90 <= latitude <= 90:
+                reference_points.append((latitude, longitude))
+
+    if not reference_points:
+        return _coordinates_center(geometries)
+
+    return [
+        sum(latitude for latitude, _ in reference_points) / len(reference_points),
+        sum(longitude for _, longitude in reference_points) / len(reference_points),
+    ]
+
+
+def exploitation_map(file_data):
+    parcel_data = []
+    missing_geometry_count = 0
+
+    for field_name, info in file_data.items():
+        coordinates = info.get('coordenadas')
+        geometry = coordinates.get('poligono') if isinstance(coordinates, dict) else None
+        if not isinstance(geometry, dict) or geometry.get('type') not in ('Polygon', 'MultiPolygon'):
+            missing_geometry_count += 1
+            continue
+
+        raw_seasons = info.get('temporadas')
+        season_data = {}
+        if isinstance(raw_seasons, dict):
+            for year, crops in raw_seasons.items():
+                if isinstance(crops, dict):
+                    season_data[str(year)] = {
+                        str(crop): surface
+                        for crop, surface in crops.items()
+                        if crop not in (None, '')
+                    }
+
+        parcel_data.append((field_name, geometry, season_data, coordinates))
+
+    if missing_geometry_count:
+        st.warning(
+            f'{missing_geometry_count} parcelas no se muestran porque no tienen '
+            'una geometría poligonal guardada.'
+        )
+
+    if not parcel_data:
+        if not missing_geometry_count:
+            st.warning('No hay parcelas con geometría guardada para mostrar en el mapa.')
+        return
+
+    map_features = []
+    for field_name, geometry, season_data, _ in parcel_data:
+        feature = {
+            'type': 'Feature',
+            'id': f'parcel-{field_name}',
+            'geometry': geometry,
+            'properties': {
+                'Parcela': field_name,
+                '__season_data': season_data,
+                'Pozo': traduce_booleans(info.get('pozo', False)),
+                'Renta': traduce_booleans(info.get('renta', False)),
+            },
+            'editable': False,
+            'style': {
+                'color': '#333333',
+                'weight': 1,
+                'fillColor': UNSELECTED_CROP_COLOR,
+                'fillOpacity': 0.7,
+            },
+        }
+        map_features.append(feature)
+
+    center = _reference_points_center(parcel_data)
+    exploitation_map = InteractiveMap(
+        map_key='exploitation_view',
+        layers=[
+            {
+                'type': 'wms',
+                'name': 'Satélite / PNOA',
+                'url': 'https://www.ign.es/wms-inspire/pnoa-ma',
+                'layers': 'OI.OrthoimageCoverage',
+                'fmt': 'image/jpeg',
+                'version': '1.3.0',
+                'attr': (
+                    '<a href="https://www.scne.es">Sistema Cartográfico '
+                    'Nacional</a> · <a '
+                    'href="https://www.ign.es/wms-inspire/pnoa-ma">'
+                    'PNOA / IGN-CNIG</a> · <a '
+                    'href="https://creativecommons.org/licenses/by/4.0/">'
+                    'CC BY 4.0</a>'
+                ),
+                'overlay': True,
+                'show': True,
+            },
+            {
+                'name': 'OSM',
+                'tiles': 'OpenStreetMap',
+                'overlay': True,
+                'opacity': 0.6,
+                'show': False,
+            },
+        ],
+        center=center,
+        zoom_start=13,
+        min_zoom=5,
+        max_zoom=19,
+        map_bounds=[[27.5, -18.5], [44.2, 5.5]],
+        draw_tools=False,
+        height=600,
+        use_container_width=True,
+        season_crop_filter={
+            'season_property': '__season_data',
+            'crop_colors': CROP_COLORS,
+            'unselected_color': UNSELECTED_CROP_COLOR,
+            'unknown_color': UNKNOWN_CROP_COLOR,
+        },
+    )
+    exploitation_map.plotter(map_features)

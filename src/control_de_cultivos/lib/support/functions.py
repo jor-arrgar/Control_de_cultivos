@@ -36,6 +36,8 @@ def merge_by_field(subfields_df):
 
 
 def check_fastapi_status():
+    if int(os.getenv('SIMPLIFY_ARCHITECTURE', 0)) > 0:
+        return False
     FASTAPI_URL = os.getenv("FASTAPI_URL", "http://127.0.0.1:8001").rstrip("/")
     try:
         response = requests.get(
